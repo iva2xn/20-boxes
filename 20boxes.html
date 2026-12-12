@@ -1,0 +1,1340 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Interactive 3D Briefcases</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600;700;800;900&family=Outfit:wght@700;800;900&display=swap" rel="stylesheet">
+    <style>
+        *, *::before, *::after {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        html, body {
+            margin: 0;
+            padding: 0;
+            width: 100vw;
+            height: 100vh;
+            max-width: 100vw;
+            max-height: 100vh;
+            overflow: hidden;
+            /* Solid Lakers Forum Purple background with zero dark gradients */
+            background-color: #552583;
+            font-family: 'Inter', sans-serif;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        body::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background-image: radial-gradient(rgba(253, 185, 39, 0.1) 1.25px, transparent 1.25px);
+            background-size: 30px 30px;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .stage-wrapper {
+            position: relative;
+            z-index: 1;
+            width: 100%;
+            height: 100%;
+            padding: clamp(14px, 2.2vh, 28px) clamp(14px, 2.5vw, 36px);
+            padding-top: clamp(46px, 6vh, 62px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        .studio-grid {
+            width: 100%;
+            height: 100%;
+            max-width: 1440px;
+            display: grid;
+            grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr));
+            grid-template-rows: repeat(var(--rows, 3), minmax(0, 1fr));
+            gap: clamp(10px, 2.2vh, 28px) clamp(10px, 2vw, 28px);
+            align-items: center;
+            justify-items: center;
+            perspective: 1600px;
+        }
+
+        .case-cell {
+            width: 100%;
+            height: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            min-width: 0;
+            min-height: 0;
+            padding-top: clamp(8px, 1.4vh, 14px);
+        }
+
+        .case-slot {
+            position: relative;
+            container-type: size;
+            max-width: calc(100% - 4px);
+            max-height: 100%;
+            aspect-ratio: 1.42 / 1;
+            width: min(100%, calc((100vh - 96px) / var(--rows, 3) * 1.28));
+            perspective: 1400px;
+            cursor: pointer;
+            transform-style: preserve-3d;
+            transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .case-slot:hover {
+            transform: translateY(-3px) scale(1.018);
+        }
+
+        .case-slot:active {
+            transform: translateY(0px) scale(0.99);
+        }
+
+        .case-shadow {
+            position: absolute;
+            bottom: -8%;
+            left: 5%;
+            width: 90%;
+            height: 14%;
+            background: radial-gradient(ellipse at center, rgba(36, 13, 62, 0.48) 0%, rgba(36, 13, 62, 0) 75%);
+            filter: blur(4px);
+            transition: all 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .case-slot.is-open .case-shadow {
+            transform: scaleX(1.06) translateY(2px);
+            opacity: 0.9;
+        }
+
+        .case-handle-group {
+            position: absolute;
+            top: -11%;
+            left: 50%;
+            transform: translateX(-50%) translateZ(0px);
+            width: 34%;
+            height: 12%;
+            min-height: 9px;
+            z-index: 1;
+            pointer-events: none;
+        }
+
+        .handle-arch {
+            position: absolute;
+            inset: 0;
+            border: clamp(2.5px, 0.35vw, 4.5px) solid #2e104f;
+            border-bottom: none;
+            border-radius: 7px 7px 0 0;
+            box-shadow:
+                inset 0 1.5px 1px rgba(253, 185, 39, 0.55),
+                0 -2px 5px rgba(36, 13, 62, 0.45);
+            background: linear-gradient(180deg, rgba(253, 185, 39, 0.14) 0%, transparent 100%);
+        }
+
+        .handle-mount {
+            position: absolute;
+            bottom: -1px;
+            width: 16%;
+            max-width: 11px;
+            min-width: 6px;
+            height: 52%;
+            background: linear-gradient(90deg, #b45309, #fde68a, #92400e);
+            border-radius: 2px 2px 0 0;
+            box-shadow: 0 1px 2px rgba(36, 13, 62, 0.65);
+        }
+
+        .handle-mount.left { left: -3px; }
+        .handle-mount.right { right: -3px; }
+
+        .case-base {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            border-radius: clamp(6px, 0.8vw, 10px);
+            background: linear-gradient(145deg, #b45309 0%, #78350f 100%);
+            padding: clamp(4px, 0.55vw, 7px);
+            box-shadow:
+                0 10px 20px -5px rgba(36, 13, 62, 0.55),
+                0 0 0 1.5px #fdb927,
+                inset 0 2px 6px rgba(69, 26, 3, 0.85);
+            transform-style: preserve-3d;
+            transform: translateZ(0px);
+            z-index: 2;
+        }
+
+        .case-interior-rim {
+            width: 100%;
+            height: 100%;
+            border-radius: clamp(4px, 0.6vw, 7px);
+            padding: 2px;
+            background: linear-gradient(135deg, #fde68a 0%, #d97706 50%, #fbbf24 100%);
+            box-shadow: inset 0 1px 2px rgba(69, 26, 3, 0.75);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .case-interior {
+            position: relative;
+            container-type: size;
+            width: 100%;
+            height: 100%;
+            border-radius: clamp(3px, 0.5vw, 5px);
+            padding: 6px;
+            background: radial-gradient(circle at 50% 45%, #3b1663 0%, #280d47 72%, #1d0836 100%);
+            box-shadow:
+                inset 0 4px 12px rgba(20, 5, 38, 0.85),
+                inset 0 0 18px rgba(253, 185, 39, 0.22);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        .case-interior::after {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(circle at 50% 45%, rgba(253, 185, 39, 0.22) 0%, transparent 72%);
+            opacity: 0;
+            transition: opacity 0.5s ease 0.15s;
+            pointer-events: none;
+        }
+
+        .case-slot.is-open .case-interior::after {
+            opacity: 1;
+        }
+
+        .revealed-number {
+            position: relative;
+            z-index: 2;
+            max-width: 92%;
+            max-height: 92%;
+            font-family: 'Outfit', 'Inter', sans-serif;
+            font-weight: 900;
+            font-size: clamp(2.1rem, 58cqh, 5.2rem);
+            line-height: 1;
+            letter-spacing: -0.025em;
+            text-align: center;
+            word-break: break-word;
+            overflow-wrap: anywhere;
+            color: #ffffff;
+            text-shadow:
+                0 2px 10px rgba(253, 185, 39, 0.45),
+                0 3px 6px rgba(20, 5, 38, 0.9);
+            transform: scale(0.9);
+            opacity: 0.15;
+            transition:
+                transform 0.48s cubic-bezier(0.22, 1, 0.36, 1) 0.1s,
+                opacity 0.4s ease 0.1s;
+        }
+
+        .revealed-number.size-xl {
+            font-size: clamp(1.85rem, 48cqh, 4.2rem);
+            line-height: 1.04;
+            letter-spacing: -0.02em;
+        }
+
+        .revealed-number.size-lg {
+            font-size: clamp(1.45rem, min(40cqh, 23cqi), 3.4rem);
+            line-height: 1.04;
+            letter-spacing: -0.025em;
+            white-space: nowrap;
+        }
+
+        .revealed-number.size-md {
+            font-size: clamp(1.2rem, 26cqh, 2.2rem);
+            line-height: 1.12;
+            letter-spacing: -0.015em;
+        }
+
+        .revealed-number.size-sm {
+            font-family: 'Inter', sans-serif;
+            font-weight: 800;
+            font-size: clamp(0.95rem, 19cqh, 1.55rem);
+            line-height: 1.16;
+            letter-spacing: -0.01em;
+        }
+
+        .case-slot.is-open .revealed-number {
+            transform: scale(1);
+            opacity: 1;
+        }
+
+        .case-lid {
+            position: absolute;
+            inset: 0;
+            border-radius: clamp(6px, 0.8vw, 10px);
+            transform-origin: top center;
+            transform-style: preserve-3d;
+            transform: translateZ(2px) rotateX(0deg);
+            transition: transform 0.68s cubic-bezier(0.24, 1.12, 0.36, 1);
+            will-change: transform;
+            z-index: 5;
+        }
+
+        .case-slot.is-open .case-lid {
+            transform: translateZ(2px) rotateX(118deg);
+        }
+
+        .lid-front {
+            position: absolute;
+            inset: 0;
+            border-radius: clamp(6px, 0.8vw, 10px);
+            transform: translateZ(1.5px);
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
+            background-color: #fdb927;
+            background-image:
+                repeating-linear-gradient(
+                    90deg,
+                    rgba(255, 255, 255, 0.06) 0px,
+                    rgba(255, 255, 255, 0.06) 1px,
+                    transparent 1px,
+                    transparent 3px
+                ),
+                linear-gradient(
+                    135deg,
+                    #fef08a 0%,
+                    #fdb927 24%,
+                    #d97706 52%,
+                    #fde047 78%,
+                    #b45309 100%
+                );
+            box-shadow:
+                inset 0 1.5px 1px rgba(254, 249, 195, 0.9),
+                inset 0 -2px 3px rgba(120, 53, 15, 0.45),
+                0 0 0 1.5px #b45309;
+            overflow: hidden;
+        }
+
+        .lid-ribs {
+            position: absolute;
+            inset: 14% 12%;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            pointer-events: none;
+        }
+
+        .lid-rib {
+            height: 16%;
+            border-radius: 3px;
+            background: linear-gradient(180deg, rgba(254, 249, 195, 0.38) 0%, rgba(146, 64, 14, 0.18) 100%);
+            box-shadow:
+                inset 0 1px 1px rgba(254, 249, 195, 0.65),
+                0 1px 2px rgba(120, 53, 15, 0.32);
+        }
+
+        .corner-guard {
+            position: absolute;
+            width: clamp(10px, 1.3vw, 18px);
+            height: clamp(10px, 1.3vw, 18px);
+            background: linear-gradient(135deg, #fef9c3 0%, #f59e0b 55%, #92400e 100%);
+            box-shadow: 0 1px 2px rgba(120, 53, 15, 0.55);
+            pointer-events: none;
+            z-index: 3;
+        }
+
+        .corner-guard::after {
+            content: '';
+            position: absolute;
+            width: 2.5px;
+            height: 2.5px;
+            border-radius: 50%;
+            background: #451a03;
+            box-shadow: 0 0.5px 0 rgba(254, 249, 195, 0.8);
+        }
+
+        .corner-tl { top: 0; left: 0; border-radius: 7px 0 6px 0; }
+        .corner-tl::after { top: 30%; left: 30%; }
+
+        .corner-tr { top: 0; right: 0; border-radius: 0 7px 0 6px; }
+        .corner-tr::after { top: 30%; right: 30%; }
+
+        .corner-bl { bottom: 0; left: 0; border-radius: 0 6px 0 7px; }
+        .corner-bl::after { bottom: 30%; left: 30%; }
+
+        .corner-br { bottom: 0; right: 0; border-radius: 6px 0 7px 0; }
+        .corner-br::after { bottom: 30%; right: 30%; }
+
+        .exterior-badge {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            min-width: 34%;
+            height: 44%;
+            padding: 0 10%;
+            border-radius: 6px;
+            background: linear-gradient(180deg, #14171f 0%, #090b0f 100%);
+            border: 1.5px solid #fdb927;
+            box-shadow:
+                0 3px 8px rgba(0, 0, 0, 0.55),
+                inset 0 1px 0 rgba(255, 255, 255, 0.16),
+                inset 0 -1px 2px rgba(0, 0, 0, 0.8);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            pointer-events: none;
+            z-index: 4;
+        }
+
+        .exterior-number {
+            font-family: 'Outfit', 'Inter', sans-serif;
+            font-weight: 800;
+            font-size: clamp(1.2rem, 32cqh, 2.75rem);
+            line-height: 1;
+            letter-spacing: -0.02em;
+            color: #ffffff;
+            text-shadow: 0 2px 4px rgba(0, 0, 0, 0.95);
+        }
+
+        .latch {
+            position: absolute;
+            bottom: -1px;
+            width: 14%;
+            min-width: 11px;
+            height: 12%;
+            min-height: 9px;
+            border-radius: 2px 2px 3px 3px;
+            background: linear-gradient(180deg, #fef9c3 0%, #fbbf24 45%, #92400e 100%);
+            border: 1px solid #78350f;
+            box-shadow:
+                0 2px 4px rgba(36, 13, 62, 0.5),
+                inset 0 1px 0 rgba(255, 255, 255, 0.9);
+            transform-origin: top center;
+            transition: transform 0.28s cubic-bezier(0.34, 1.56, 0.64, 1);
+            z-index: 6;
+        }
+
+        .latch::before {
+            content: '';
+            position: absolute;
+            top: 32%;
+            left: 22%;
+            right: 22%;
+            height: 1.5px;
+            background: #78350f;
+            border-radius: 1px;
+        }
+
+        .latch.left { left: 20%; }
+        .latch.right { right: 20%; }
+
+        .case-slot.is-open .latch {
+            transform: rotateX(-135deg);
+        }
+
+        .lid-back {
+            position: absolute;
+            inset: 0;
+            border-radius: clamp(6px, 0.8vw, 10px);
+            transform: rotateX(180deg) translateZ(1.5px);
+            backface-visibility: hidden;
+            -webkit-backface-visibility: hidden;
+            background: linear-gradient(180deg, #3e1866 0%, #2a0e49 100%);
+            border: 2.5px solid #d97706;
+            box-shadow:
+                inset 0 2px 10px rgba(20, 5, 38, 0.65),
+                0 0 0 1px #fdb927;
+            overflow: hidden;
+        }
+
+        .lid-back::before {
+            content: '';
+            position: absolute;
+            inset: 6px;
+            border-radius: 4px;
+            border: 1px solid rgba(253, 185, 39, 0.22);
+            background-image: radial-gradient(rgba(253, 185, 39, 0.16) 1.5px, transparent 1.5px);
+            background-size: 7px 7px;
+            opacity: 0.85;
+        }
+
+        .lid-back::after {
+            content: '';
+            position: absolute;
+            left: 8px;
+            right: 8px;
+            bottom: 8px;
+            height: 44%;
+            border-radius: 3px;
+            border-top: 1px solid rgba(253, 185, 39, 0.35);
+            background: linear-gradient(180deg, rgba(253, 185, 39, 0.08) 0%, rgba(20, 5, 38, 0.35) 100%);
+        }
+
+        .lid-sheen {
+            position: absolute;
+            inset: 0;
+            background: linear-gradient(
+                115deg,
+                transparent 30%,
+                rgba(255, 255, 255, 0.38) 48%,
+                rgba(254, 249, 195, 0.12) 54%,
+                transparent 70%
+            );
+            transform: translateX(-100%);
+            transition: transform 0.65s ease;
+            pointer-events: none;
+        }
+
+        .case-slot:hover .lid-sheen {
+            transform: translateX(100%);
+        }
+
+        .settings-fab {
+            position: fixed;
+            top: 14px;
+            right: 16px;
+            z-index: 50;
+            width: 40px;
+            height: 40px;
+            border-radius: 12px;
+            background: rgba(56, 22, 92, 0.82);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1.5px solid rgba(253, 185, 39, 0.45);
+            box-shadow:
+                0 8px 20px rgba(36, 13, 62, 0.45),
+                inset 0 1px 0 rgba(253, 185, 39, 0.25);
+            color: #fdb927;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            transition: all 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .settings-fab:hover {
+            background: rgba(75, 29, 122, 0.95);
+            border-color: #fdb927;
+            color: #fef08a;
+            transform: translateY(-1px) scale(1.04);
+        }
+
+        .settings-fab:active {
+            transform: scale(0.96);
+        }
+
+        .settings-fab svg {
+            transition: transform 0.45s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .settings-fab:hover svg {
+            transform: rotate(60deg);
+        }
+
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 100;
+            background: rgba(34, 12, 58, 0.72);
+            backdrop-filter: blur(10px);
+            -webkit-backdrop-filter: blur(10px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.24s ease;
+        }
+
+        .modal-backdrop.is-visible {
+            opacity: 1;
+            pointer-events: auto;
+        }
+
+        .modal-card {
+            width: 100%;
+            max-width: 440px;
+            max-height: 88vh;
+            display: flex;
+            flex-direction: column;
+            border-radius: 18px;
+            background: rgba(58, 22, 96, 0.95);
+            backdrop-filter: blur(16px);
+            -webkit-backdrop-filter: blur(16px);
+            border: 1.5px solid rgba(253, 185, 39, 0.45);
+            box-shadow:
+                0 24px 50px rgba(28, 9, 48, 0.75),
+                inset 0 1px 0 rgba(253, 185, 39, 0.25);
+            padding: 20px;
+            color: #ffffff;
+            transform: translateY(12px) scale(0.96);
+            transition: transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .modal-backdrop.is-visible .modal-card {
+            transform: translateY(0) scale(1);
+        }
+
+        /* Full-screen Content Editor Overlay */
+        .full-editor-overlay {
+            position: fixed;
+            inset: 0;
+            width: 100vw;
+            height: 100vh;
+            max-width: 100vw;
+            max-height: 100vh;
+            overflow: hidden;
+            z-index: 90;
+            background-color: #552583;
+            display: flex;
+            flex-direction: column;
+            opacity: 0;
+            pointer-events: none;
+            transform: scale(0.985);
+            transition: opacity 0.24s ease, transform 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+
+        .full-editor-overlay::before {
+            content: '';
+            position: fixed;
+            inset: 0;
+            background-image: radial-gradient(rgba(253, 185, 39, 0.1) 1.25px, transparent 1.25px);
+            background-size: 30px 30px;
+            pointer-events: none;
+            z-index: 0;
+        }
+
+        .full-editor-overlay.is-visible {
+            opacity: 1;
+            pointer-events: auto;
+            transform: scale(1);
+        }
+
+        .editor-header {
+            position: relative;
+            z-index: 2;
+            width: 100%;
+            max-width: 1440px;
+            margin: 0 auto;
+            padding: clamp(12px, 1.8vh, 20px) clamp(14px, 2.5vw, 36px) 0 clamp(14px, 2.5vw, 36px);
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 12px;
+            shrink: 0;
+        }
+
+        .editor-stage {
+            position: relative;
+            z-index: 1;
+            flex: 1;
+            width: 100%;
+            min-height: 0;
+            padding: clamp(12px, 2vh, 24px) clamp(14px, 2.5vw, 36px) clamp(14px, 2.4vh, 28px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            overflow: hidden;
+        }
+
+        .editor-grid {
+            width: 100%;
+            height: 100%;
+            max-width: 1440px;
+            display: grid;
+            grid-template-columns: repeat(var(--cols, 5), minmax(0, 1fr));
+            grid-template-rows: repeat(var(--rows, 3), minmax(0, 1fr));
+            gap: clamp(10px, 2vh, 24px) clamp(10px, 2vw, 24px);
+            align-items: stretch;
+            justify-items: stretch;
+        }
+
+        .editor-card {
+            position: relative;
+            container-type: size;
+            width: 100%;
+            height: 100%;
+            min-width: 0;
+            min-height: 0;
+            border-radius: clamp(12px, 1.2vw, 18px);
+            background: linear-gradient(145deg, #fde047 0%, #fdb927 52%, #eab308 100%);
+            border: 2.5px solid #92400e;
+            box-shadow:
+                0 10px 22px -6px rgba(24, 7, 42, 0.55),
+                inset 0 1.5px 0 rgba(254, 249, 195, 0.85);
+            padding: clamp(8px, 1.2vw, 14px);
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            cursor: grab;
+            touch-action: none;
+            transition:
+                transform 0.18s cubic-bezier(0.22, 1, 0.36, 1),
+                border-color 0.18s ease,
+                background 0.18s ease,
+                box-shadow 0.18s ease,
+                opacity 0.18s ease;
+        }
+
+        .editor-card:hover {
+            transform: translateY(-2px) scale(1.015);
+            background: linear-gradient(145deg, #fef08a 0%, #facc15 55%, #eab308 100%);
+            border-color: #78350f;
+            box-shadow:
+                0 14px 28px -6px rgba(24, 7, 42, 0.65),
+                0 0 0 1.5px rgba(254, 249, 195, 0.75),
+                inset 0 1.5px 0 rgba(255, 255, 255, 0.9);
+        }
+
+        .editor-card:active {
+            cursor: grabbing;
+        }
+
+        .editor-card.is-dragging {
+            opacity: 0.42;
+            border-style: dashed;
+            border-color: #78350f;
+            background: #ca8a04;
+            transform: scale(0.97);
+            box-shadow: none;
+        }
+
+        .editor-card.is-drag-over {
+            border-color: #451a03;
+            background: linear-gradient(145deg, #fef9c3 0%, #fde047 60%, #facc15 100%);
+            transform: scale(1.035);
+            box-shadow:
+                0 0 0 3px rgba(254, 240, 138, 0.85),
+                0 16px 32px rgba(20, 5, 38, 0.65);
+            z-index: 5;
+        }
+
+        .editor-card-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            pointer-events: none;
+            z-index: 2;
+        }
+
+        .editor-case-badge {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            min-width: clamp(26px, 2.4vw, 36px);
+            height: clamp(26px, 2.4vw, 36px);
+            padding: 0 8px;
+            border-radius: 6px;
+            background: #3b1663;
+            border: 1.5px solid #92400e;
+            font-family: 'Outfit', 'Inter', sans-serif;
+            font-weight: 800;
+            font-size: clamp(0.85rem, 1.3vw, 1.15rem);
+            line-height: 1;
+            color: #ffffff;
+            box-shadow: 0 2px 6px rgba(24, 7, 42, 0.45);
+        }
+
+        .editor-grip-icon {
+            color: #78350f;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+
+        .editor-card-body {
+            flex: 1;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 4px;
+            min-height: 0;
+            pointer-events: none;
+        }
+
+        .editor-value-text {
+            max-width: 96%;
+            max-height: 92%;
+            font-family: 'Outfit', 'Inter', sans-serif;
+            font-weight: 900;
+            font-size: clamp(1.9rem, 42cqh, 4.4rem);
+            line-height: 1.04;
+            letter-spacing: -0.025em;
+            text-align: center;
+            word-break: break-word;
+            overflow-wrap: anywhere;
+            color: #ffffff;
+            text-shadow:
+                0 2px 6px rgba(120, 53, 15, 0.65),
+                0 3px 10px rgba(20, 5, 38, 0.72);
+        }
+
+        .editor-value-text.size-xl {
+            font-size: clamp(1.65rem, 36cqh, 3.6rem);
+        }
+
+        .editor-value-text.size-lg {
+            font-size: clamp(1.35rem, min(31cqh, 21cqi), 2.95rem);
+            white-space: nowrap;
+        }
+
+        .editor-value-text.size-md {
+            font-size: clamp(1.15rem, 22cqh, 2.05rem);
+            line-height: 1.12;
+        }
+
+        .editor-value-text.size-sm {
+            font-family: 'Inter', sans-serif;
+            font-weight: 800;
+            font-size: clamp(0.95rem, 16cqh, 1.45rem);
+            line-height: 1.16;
+        }
+    </style>
+</head>
+<body>
+    <button
+        type="button"
+        id="openSettingsBtn"
+        class="settings-fab"
+        aria-label="Arrange Briefcase Contents"
+        title="Arrange Contents"
+    >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <circle cx="12" cy="12" r="3"></circle>
+            <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"></path>
+        </svg>
+    </button>
+
+    <div class="stage-wrapper">
+        <main class="studio-grid" id="briefcaseGrid" aria-label="Briefcases"></main>
+    </div>
+
+    <!-- Full-Screen Drag & Swap Content Editor -->
+    <section
+        id="contentEditorOverlay"
+        class="full-editor-overlay"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="editorOverlayTitle"
+    >
+        <header class="editor-header">
+            <div>
+                <h2 id="editorOverlayTitle" class="text-lg sm:text-xl font-extrabold tracking-tight text-amber-300 leading-tight">
+                    Drag to swap
+                </h2>
+            </div>
+            <div class="flex items-center gap-2.5 shrink-0">
+                <button
+                    type="button"
+                    id="editorShuffleBtn"
+                    class="py-2 px-4 sm:px-5 rounded-xl bg-amber-400/25 hover:bg-amber-400/35 active:scale-[0.97] border border-amber-400 text-xs sm:text-sm font-extrabold text-amber-300 shadow-md transition-all cursor-pointer"
+                >
+                    Shuffle
+                </button>
+                <button
+                    type="button"
+                    id="editorDoneBtn"
+                    class="py-2 px-5 sm:px-6 rounded-xl bg-amber-400 hover:bg-amber-300 active:scale-[0.97] border border-amber-200 text-xs sm:text-sm font-black text-purple-950 shadow-lg transition-all cursor-pointer"
+                >
+                    Done
+                </button>
+            </div>
+        </header>
+
+        <div class="editor-stage">
+            <div id="contentListContainer" class="editor-grid" aria-label="Briefcase Contents Grid"></div>
+        </div>
+    </section>
+
+    <script>
+        class BriefcaseAudio {
+            constructor() {
+                this.ctx = null;
+            }
+
+            init() {
+                if (!this.ctx) {
+                    const AudioContext = window.AudioContext || window.webkitAudioContext;
+                    if (AudioContext) {
+                        this.ctx = new AudioContext();
+                    }
+                }
+                if (this.ctx && this.ctx.state === 'suspended') {
+                    this.ctx.resume();
+                }
+            }
+
+            playOpen() {
+                try {
+                    this.init();
+                    if (!this.ctx) return;
+                    const now = this.ctx.currentTime;
+
+                    [0, 0.038].forEach((offset, idx) => {
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+                        osc.type = 'triangle';
+                        osc.frequency.setValueAtTime(idx === 0 ? 1650 : 1820, now + offset);
+                        osc.frequency.exponentialRampToValueAtTime(240, now + offset + 0.032);
+
+                        gain.gain.setValueAtTime(0.16, now + offset);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.035);
+
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+                        osc.start(now + offset);
+                        osc.stop(now + offset + 0.04);
+                    });
+
+                    const hingeOsc = this.ctx.createOscillator();
+                    const hingeGain = this.ctx.createGain();
+                    hingeOsc.type = 'sine';
+                    hingeOsc.frequency.setValueAtTime(140, now + 0.06);
+                    hingeOsc.frequency.exponentialRampToValueAtTime(320, now + 0.36);
+
+                    hingeGain.gain.setValueAtTime(0.001, now + 0.06);
+                    hingeGain.gain.linearRampToValueAtTime(0.045, now + 0.16);
+                    hingeGain.gain.exponentialRampToValueAtTime(0.0008, now + 0.42);
+
+                    hingeOsc.connect(hingeGain);
+                    hingeGain.connect(this.ctx.destination);
+                    hingeOsc.start(now + 0.06);
+                    hingeOsc.stop(now + 0.44);
+                } catch (e) {}
+            }
+
+            playClose() {
+                try {
+                    this.init();
+                    if (!this.ctx) return;
+                    const now = this.ctx.currentTime;
+
+                    const thudOsc = this.ctx.createOscillator();
+                    const thudGain = this.ctx.createGain();
+                    thudOsc.type = 'sine';
+                    thudOsc.frequency.setValueAtTime(135, now + 0.22);
+                    thudOsc.frequency.exponentialRampToValueAtTime(42, now + 0.38);
+
+                    thudGain.gain.setValueAtTime(0.22, now + 0.22);
+                    thudGain.gain.exponentialRampToValueAtTime(0.001, now + 0.4);
+
+                    thudOsc.connect(thudGain);
+                    thudGain.connect(this.ctx.destination);
+                    thudOsc.start(now + 0.22);
+                    thudOsc.stop(now + 0.41);
+
+                    [0.34, 0.38].forEach((offset) => {
+                        const clickOsc = this.ctx.createOscillator();
+                        const clickGain = this.ctx.createGain();
+                        clickOsc.type = 'square';
+                        clickOsc.frequency.setValueAtTime(1250, now + offset);
+                        clickOsc.frequency.exponentialRampToValueAtTime(310, now + offset + 0.025);
+
+                        clickGain.gain.setValueAtTime(0.08, now + offset);
+                        clickGain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.028);
+
+                        clickOsc.connect(clickGain);
+                        clickGain.connect(this.ctx.destination);
+                        clickOsc.start(now + offset);
+                        clickOsc.stop(now + offset + 0.03);
+                    });
+                } catch (e) {}
+            }
+        }
+
+        const DEFAULT_CASE_VALUES = [
+            '5',
+            '500',
+            '10,000',
+            '50',
+            '800',
+            '3,000',
+            '8,000',
+            '4,000',
+            '300',
+            '10',
+            '2,000',
+            '5,000',
+            '1,000',
+            '100',
+            '1'
+        ];
+
+        function getDefaultValues() {
+            return [...DEFAULT_CASE_VALUES];
+        }
+
+        function updateGridDimensions() {
+            const isPortrait = window.innerHeight > window.innerWidth;
+            const cols = isPortrait ? 3 : 5;
+            const rows = isPortrait ? 5 : 3;
+
+            const grid = document.getElementById('briefcaseGrid');
+            if (grid) {
+                grid.style.setProperty('--cols', cols);
+                grid.style.setProperty('--rows', rows);
+            }
+
+            const editorGrid = document.getElementById('contentListContainer');
+            if (editorGrid) {
+                editorGrid.style.setProperty('--cols', cols);
+                editorGrid.style.setProperty('--rows', rows);
+            }
+        }
+
+        function applyContentSizing(el, text) {
+            const len = String(text).trim().length;
+            el.classList.remove('size-xl', 'size-lg', 'size-md', 'size-sm');
+            if (len > 14) {
+                el.classList.add('size-sm');
+            } else if (len > 6) {
+                el.classList.add('size-md');
+            } else if (len > 4) {
+                el.classList.add('size-lg');
+            } else if (len > 2) {
+                el.classList.add('size-xl');
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            const CASE_COUNT = 15;
+            const grid = document.getElementById('briefcaseGrid');
+            const contentListContainer = document.getElementById('contentListContainer');
+            const audio = new BriefcaseAudio();
+
+            let caseContents = getDefaultValues();
+            const valueDisplays = [];
+            const editorValueDisplays = [];
+
+            const openSettingsBtn = document.getElementById('openSettingsBtn');
+
+            const contentEditorOverlay = document.getElementById('contentEditorOverlay');
+            const editorShuffleBtn = document.getElementById('editorShuffleBtn');
+            const editorDoneBtn = document.getElementById('editorDoneBtn');
+
+            let draggedIndex = null;
+            let pointerDragIndex = null;
+            let pointerMoved = false;
+
+            function syncAllDisplays() {
+                for (let i = 0; i < CASE_COUNT; i++) {
+                    const val = caseContents[i];
+                    if (valueDisplays[i]) {
+                        valueDisplays[i].textContent = val;
+                        applyContentSizing(valueDisplays[i], val);
+                    }
+                    if (editorValueDisplays[i]) {
+                        editorValueDisplays[i].textContent = val;
+                        applyContentSizing(editorValueDisplays[i], val);
+                    }
+                }
+            }
+
+            function swapContents(fromIdx, toIdx) {
+                if (
+                    fromIdx === null ||
+                    toIdx === null ||
+                    fromIdx === toIdx ||
+                    fromIdx < 0 ||
+                    toIdx < 0 ||
+                    fromIdx >= CASE_COUNT ||
+                    toIdx >= CASE_COUNT
+                ) {
+                    return;
+                }
+                [caseContents[fromIdx], caseContents[toIdx]] = [caseContents[toIdx], caseContents[fromIdx]];
+                syncAllDisplays();
+                audio.playClose();
+            }
+
+            function clearDragStates() {
+                if (!contentListContainer) return;
+                contentListContainer.querySelectorAll('.editor-card').forEach((card) => {
+                    card.classList.remove('is-dragging', 'is-drag-over');
+                });
+            }
+
+            function buildEditorCards() {
+                if (!contentListContainer) return;
+                updateGridDimensions();
+                contentListContainer.innerHTML = '';
+                editorValueDisplays.length = 0;
+
+                for (let i = 0; i < CASE_COUNT; i++) {
+                    const caseNum = i + 1;
+                    const card = document.createElement('div');
+                    card.className = 'editor-card';
+                    card.draggable = true;
+                    card.dataset.index = String(i);
+                    card.setAttribute('role', 'button');
+                    card.setAttribute('tabindex', '0');
+                    card.setAttribute('aria-label', `Briefcase ${caseNum} content, drag to swap`);
+
+                    card.innerHTML = `
+                        <div class="editor-card-top">
+                            <span class="editor-case-badge">${caseNum}</span>
+                            <span class="editor-grip-icon" aria-hidden="true">
+                                <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor">
+                                    <circle cx="9" cy="6" r="1.75"></circle>
+                                    <circle cx="15" cy="6" r="1.75"></circle>
+                                    <circle cx="9" cy="12" r="1.75"></circle>
+                                    <circle cx="15" cy="12" r="1.75"></circle>
+                                    <circle cx="9" cy="18" r="1.75"></circle>
+                                    <circle cx="15" cy="18" r="1.75"></circle>
+                                </svg>
+                            </span>
+                        </div>
+                        <div class="editor-card-body">
+                            <span class="editor-value-text"></span>
+                        </div>
+                    `;
+
+                    const valEl = card.querySelector('.editor-value-text');
+                    valEl.textContent = caseContents[i];
+                    applyContentSizing(valEl, caseContents[i]);
+                    editorValueDisplays.push(valEl);
+
+                    card.addEventListener('dragstart', (e) => {
+                        draggedIndex = i;
+                        card.classList.add('is-dragging');
+                        if (e.dataTransfer) {
+                            e.dataTransfer.effectAllowed = 'move';
+                            try {
+                                e.dataTransfer.setData('text/plain', String(i));
+                            } catch (_) {}
+                        }
+                    });
+
+                    card.addEventListener('dragenter', (e) => {
+                        e.preventDefault();
+                        if (draggedIndex !== null && draggedIndex !== i) {
+                            card.classList.add('is-drag-over');
+                        }
+                    });
+
+                    card.addEventListener('dragover', (e) => {
+                        e.preventDefault();
+                        if (e.dataTransfer) {
+                            e.dataTransfer.dropEffect = 'move';
+                        }
+                        if (draggedIndex !== null && draggedIndex !== i) {
+                            card.classList.add('is-drag-over');
+                        }
+                    });
+
+                    card.addEventListener('dragleave', () => {
+                        card.classList.remove('is-drag-over');
+                    });
+
+                    card.addEventListener('drop', (e) => {
+                        e.preventDefault();
+                        card.classList.remove('is-drag-over');
+                        let sourceIdx = draggedIndex;
+                        if (sourceIdx === null && e.dataTransfer) {
+                            const parsed = parseInt(e.dataTransfer.getData('text/plain'), 10);
+                            if (!Number.isNaN(parsed)) sourceIdx = parsed;
+                        }
+                        if (sourceIdx !== null && sourceIdx !== i) {
+                            swapContents(sourceIdx, i);
+                        }
+                        draggedIndex = null;
+                        clearDragStates();
+                    });
+
+                    card.addEventListener('dragend', () => {
+                        draggedIndex = null;
+                        clearDragStates();
+                    });
+
+                    card.addEventListener('pointerdown', (e) => {
+                        if (e.pointerType === 'mouse' && e.button !== 0) return;
+                        pointerDragIndex = i;
+                        pointerMoved = false;
+                        card.classList.add('is-dragging');
+                    });
+
+                    contentListContainer.appendChild(card);
+                }
+            }
+
+            document.addEventListener('pointermove', (e) => {
+                if (pointerDragIndex === null || !contentListContainer) return;
+                pointerMoved = true;
+                const targetEl = document.elementFromPoint(e.clientX, e.clientY);
+                const overCard = targetEl ? targetEl.closest('.editor-card') : null;
+
+                contentListContainer.querySelectorAll('.editor-card').forEach((c) => {
+                    c.classList.remove('is-drag-over');
+                });
+
+                if (overCard) {
+                    const overIdx = parseInt(overCard.dataset.index, 10);
+                    if (!Number.isNaN(overIdx) && overIdx !== pointerDragIndex) {
+                        overCard.classList.add('is-drag-over');
+                    }
+                }
+            });
+
+            document.addEventListener('pointerup', (e) => {
+                if (pointerDragIndex === null) return;
+                const sourceIdx = pointerDragIndex;
+                pointerDragIndex = null;
+
+                if (pointerMoved) {
+                    const targetEl = document.elementFromPoint(e.clientX, e.clientY);
+                    const overCard = targetEl ? targetEl.closest('.editor-card') : null;
+                    if (overCard) {
+                        const targetIdx = parseInt(overCard.dataset.index, 10);
+                        if (!Number.isNaN(targetIdx) && targetIdx !== sourceIdx) {
+                            swapContents(sourceIdx, targetIdx);
+                        }
+                    }
+                }
+                pointerMoved = false;
+                clearDragStates();
+            });
+
+            document.addEventListener('pointercancel', () => {
+                pointerDragIndex = null;
+                pointerMoved = false;
+                clearDragStates();
+            });
+
+            function shufflePool() {
+                for (let i = caseContents.length - 1; i > 0; i--) {
+                    const j = Math.floor(Math.random() * (i + 1));
+                    [caseContents[i], caseContents[j]] = [caseContents[j], caseContents[i]];
+                }
+                syncAllDisplays();
+            }
+
+            function renderBriefcases() {
+                updateGridDimensions();
+                grid.innerHTML = '';
+                valueDisplays.length = 0;
+
+                for (let i = 0; i < CASE_COUNT; i++) {
+                    const caseLabel = i + 1;
+                    const secretValue = caseContents[i];
+
+                    const cell = document.createElement('div');
+                    cell.className = 'case-cell';
+
+                    const slot = document.createElement('div');
+                    slot.className = 'case-slot';
+                    slot.setAttribute('role', 'button');
+                    slot.setAttribute('tabindex', '0');
+                    slot.setAttribute('aria-pressed', 'false');
+                    slot.setAttribute('aria-label', `Briefcase ${caseLabel}`);
+
+                    slot.innerHTML = `
+                        <div class="case-shadow"></div>
+                        <div class="case-handle-group">
+                            <div class="handle-arch"></div>
+                            <div class="handle-mount left"></div>
+                            <div class="handle-mount right"></div>
+                        </div>
+                        <div class="case-base">
+                            <div class="case-interior-rim">
+                                <div class="case-interior">
+                                    <span class="revealed-number"></span>
+                                </div>
+                            </div>
+                            <div class="case-lid">
+                                <div class="lid-front">
+                                    <div class="lid-ribs">
+                                        <div class="lid-rib"></div>
+                                        <div class="lid-rib"></div>
+                                        <div class="lid-rib"></div>
+                                    </div>
+                                    <div class="corner-guard corner-tl"></div>
+                                    <div class="corner-guard corner-tr"></div>
+                                    <div class="corner-guard corner-bl"></div>
+                                    <div class="corner-guard corner-br"></div>
+                                    <div class="exterior-badge">
+                                        <span class="exterior-number">${caseLabel}</span>
+                                    </div>
+                                    <div class="latch left"></div>
+                                    <div class="latch right"></div>
+                                    <div class="lid-sheen"></div>
+                                </div>
+                                <div class="lid-back"></div>
+                            </div>
+                        </div>
+                    `;
+
+                    const numberEl = slot.querySelector('.revealed-number');
+                    numberEl.textContent = secretValue;
+                    applyContentSizing(numberEl, secretValue);
+                    valueDisplays.push(numberEl);
+
+                    const toggleCase = () => {
+                        const isOpen = slot.classList.toggle('is-open');
+                        slot.setAttribute('aria-pressed', String(isOpen));
+                        if (isOpen) {
+                            audio.playOpen();
+                        } else {
+                            audio.playClose();
+                        }
+                    };
+
+                    slot.addEventListener('click', toggleCase);
+                    slot.addEventListener('keydown', (e) => {
+                        if (e.key === 'Enter' || e.key === ' ') {
+                            e.preventDefault();
+                            toggleCase();
+                        }
+                    });
+
+                    cell.appendChild(slot);
+                    grid.appendChild(cell);
+                }
+            }
+
+            const openModal = () => {
+                settingsModal.classList.add('is-visible');
+            };
+
+            const closeModal = () => {
+                settingsModal.classList.remove('is-visible');
+            };
+
+            const openEditorOverlay = () => {
+                buildEditorCards();
+                contentEditorOverlay.classList.add('is-visible');
+            };
+
+            const closeEditorOverlay = () => {
+                pointerDragIndex = null;
+                draggedIndex = null;
+                clearDragStates();
+                contentEditorOverlay.classList.remove('is-visible');
+            };
+
+            openSettingsBtn.addEventListener('click', openEditorOverlay);
+            editorDoneBtn.addEventListener('click', closeEditorOverlay);
+
+            editorShuffleBtn.addEventListener('click', () => {
+                shufflePool();
+                audio.playClose();
+            });
+
+            document.addEventListener('keydown', (e) => {
+                if (e.key === 'Escape' && contentEditorOverlay.classList.contains('is-visible')) {
+                    closeEditorOverlay();
+                }
+            });
+
+            window.addEventListener('resize', updateGridDimensions);
+
+            renderBriefcases();
+            buildEditorCards();
+        });
+    </script>
+</body>
+</html>
